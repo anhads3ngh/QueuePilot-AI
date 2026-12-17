@@ -1,0 +1,39 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>QueuePilot | Routing lab</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f1f4f7;color:#142945;font:16px/1.5 Arial,sans-serif}main,header{width:min(1040px,92%);margin:auto}header,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}header{padding:24px 0}strong{font-size:23px;letter-spacing:-1px}b,small{font-size:12px;letter-spacing:1.4px;text-transform:uppercase}small{color:#546782}section{border-radius:18px;background:white;padding:25px;margin-bottom:18px;border:1px solid #dae0e9}.dark{background:#112945;color:white;padding:32px}h1{font-size:clamp(27px,4vw,42px);letter-spacing:-1.4px;line-height:1.1;margin:10px 0 22px}h2{font-size:21px;margin:0}input,select,button{font:inherit;border:1px solid #cad6df;border-radius:9px;background:white;padding:11px}input{flex:1;min-width:130px}button{cursor:pointer;background:#98f0ce;color:#123042;border:0;font-weight:bold}output{display:block;color:#98f0ce;margin-top:15px}p{margin:6px 0;color:#586981}input[type=range]{accent-color:#2163d9;width:100%;padding:0;margin:18px 0}.meter{display:flex;height:14px;border-radius:6px;overflow:hidden;background:#e7b34e}i{background:#138574}i+i{background:#d54756}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:16px 0}.stats span{font-size:clamp(12px,2vw,16px)}em{display:block;font:bold 30px Arial}article{display:grid;grid-template-columns:2.6fr 1fr 1fr 1fr;border-bottom:1px solid #e4e9ef;padding:12px 0;gap:8px;font-size:14px}.flag{color:#975900}.err{color:#b12737}#list{max-height:355px;overflow:auto}@media(max-width:600px){section,.dark{padding:16px}article{font-size:12px;grid-template-columns:1.6fr 1fr 1fr 1fr}small{font-size:10px}}
+</style>
+<header><strong>◩ QueuePilot</strong><small>IT service desk / Offline demo</small></header><main>
+<section class=dark><b>01 &nbsp; Test a ticket</b><h1>Which team should take this?</h1>
+<form id=form class=row><input id=q aria-label="Ticket description" maxlength=500 value="Monitor flickers after login" required><button>Route ticket →</button></form><output id=result></output></section>
+<section><div class=row><h2>02 &nbsp; Set the review threshold</h2><strong id=cut></strong></div>
+<p>Tickets below this score go to a person. Try 30% to see what slips through.</p>
+<input aria-label="Threshold" type=range min=30 max=95 value=50 id=slider>
+<div class=meter><i id=good></i><i id=bad></i></div>
+<div class=stats><span style="color:#117366"><em id=a></em>Correctly routed</span><span style="color:#b12737"><em id=b></em>Misrouted</span><span class=flag><em id=c></em>Human review</span></div>
+<p>48 synthetic test tickets · 72 training examples · TF-IDF + logistic regression. Scores are uncalibrated. Real-world accuracy is unknown.</p></section>
+<section><div class=row><h2>03 &nbsp; Inspect decisions</h2><select aria-label="Decision filter" id=filter><option>All tickets</option><option>Human review</option><option>Misrouted</option></select></div>
+<article><small>Ticket</small><small>Actual</small><small>Score</small><small>Decision</small></article><div id=list></div></section></main>
+<script>
+const m=MODEL_DATA, el=id=>document.getElementById(id);
+function predict(text){
+ const words=text.toLowerCase().replace(/\S+@\S+|\b\d+\b/g,' ').match(/[a-z]+/g)||[], counts=new Map();
+ for(const w of words)if(Object.hasOwn(m.terms,w))counts.set(w,(counts.get(w)||0)+m.terms[w][0]);
+ const norm=Math.hypot(...counts.values()), p=m.bias.map((v,j)=>{
+ for(const [w,n] of counts)v+=n/norm*m.terms[w][j+1];return Math.exp(v)});
+ return {score:Math.max(...p)/p.reduce((a,b)=>a+b),suggestion:m.labels[p.indexOf(Math.max(...p))]}
+}
+function update(){
+ const t=el('slider').value/100, x=predict(el('q').value), pct=v=>(100*v).toFixed(1)+'%';
+ el('cut').textContent=el('slider').value+'%';
+ el('result').textContent=(x.score<t?'Human review · Top suggestion is ':'Route to ')+x.suggestion+' · '+pct(x.score);
+ let n=[0,0,0],html='';
+ for(const r of [...m.rows].sort((a,b)=>a.score-b.score)){
+ const k=r.score<t?1:r.actual===r.suggestion?0:2;n[k]++;
+ if(el('filter').selectedIndex&&el('filter').selectedIndex!==k)continue;
+ html+='<article><span>'+r.text+'</span><span>'+r.actual+'</span><span>'+pct(r.score)+'</span><span class="'+['','flag','err'][k]+'">'+(k===1?'Review':r.suggestion)+'</span></article>'}
+ el('list').innerHTML=html||'<p>No matching tickets.</p>';
+ el('a').textContent=n[0];el('b').textContent=n[2];el('c').textContent=n[1];
+ el('good').style.width=n[0]/48*100+'%';el('bad').style.width=n[2]/48*100+'%';
+}
+el('form').onsubmit=e=>{e.preventDefault();update()};el('slider').oninput=el('filter').onchange=update;update()
+</script></html>
